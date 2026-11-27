@@ -2384,6 +2384,16 @@ static void prehook_update_screen(void)
 
     trace("call %s(%d)\n", __func__, prepare_time);
 
+#if defined(POWKIDDY_X39)
+    // a new emulated frame: the DraStic menu is closed (the video thread
+    // no longer clears the flag, see the video loop); redraw the background
+    // over what the menu left, as process_screen() does
+    if (myvideo.menu.drastic.enable) {
+        myvideo.menu.drastic.enable = 0;
+        myvideo.layout.redraw_bg = REDRAW_BG_CNT;
+    }
+#endif
+
     if (prepare_time) {
         prepare_time -= 1;
         myvideo.lcd.update = 0;
@@ -2891,6 +2901,15 @@ static void* video_handler(void *param)
         }
         else if (myvideo.lcd.update) {
 #else
+#if defined(POWKIDDY_X39)
+        // The DraStic menu is drawn by DraStic's thread (queue_copy). A game
+        // frame still pending here would be drawn over it (the menu then
+        // stays hidden until a key is pressed): drop it while the menu is open.
+        if (myvideo.menu.drastic.enable && myvideo.lcd.update) {
+            myvideo.lcd.update = 0;
+        }
+        else
+#endif
         if (myvideo.lcd.update) {
 #endif
             trace("handle screen update\n");
@@ -3903,6 +3922,29 @@ static int init_lcd(void)
     MI_SYS_Init();
     MI_GFX_Open();
 
+#if defined(POWKIDDY_X39)
+    if (x39_fb_init(SCREEN_W, SCREEN_H) < 0) {
+        fatal("failed to open framebuffer\n");
+        return -1;
+    }
+
+    // the driver draws in a virtual 640x480 (x2 pages) ARGB8888 screen,
+    // presented on the real framebuffer by x39_fb_present()
+    myvideo.fb.fd = -1;
+    memset(&myvideo.fb.fix_info, 0, sizeof(myvideo.fb.fix_info));
+    memset(&myvideo.fb.var_info, 0, sizeof(myvideo.fb.var_info));
+    myvideo.fb.var_info.xres = SCREEN_W;
+    myvideo.fb.var_info.yres = SCREEN_H;
+    myvideo.fb.var_info.xres_virtual = SCREEN_W;
+    myvideo.fb.var_info.yres_virtual = SCREEN_H * 2;
+    myvideo.fb.var_info.bits_per_pixel = 32;
+    myvideo.fb.fix_info.line_length = SCREEN_W * 4;
+    myvideo.fb.fix_info.smem_len = SCREEN_BUF_SIZEx2;
+    if (MI_SYS_MMA_Alloc(NULL, SCREEN_BUF_SIZEx2, &myvideo.fb.phy_addr)) {
+        fatal("failed to allocate virtual screen\n");
+        return -1;
+    }
+#else
     myvideo.fb.fd = open("/dev/fb0", O_RDWR);
     if (myvideo.fb.fd < 0) {
         fatal("failed to open /dev/fb0\n");
@@ -3917,6 +3959,7 @@ static int init_lcd(void)
     ioctl(myvideo.fb.fd, FBIOPUT_VSCREENINFO, &myvideo.fb.var_info);
 
     myvideo.fb.phy_addr = myvideo.fb.fix_info.smem_start;
+#endif
     MI_SYS_MemsetPa(myvideo.fb.phy_addr, 0, SCREEN_BUF_SIZEx2);
     MI_SYS_Mmap(myvideo.fb.phy_addr, myvideo.fb.fix_info.smem_len, &myvideo.fb.virt_addr, TRUE);
     memset(&myvideo.gfx.opt, 0, sizeof(myvideo.gfx.opt));
@@ -3937,8 +3980,12 @@ static int init_lcd(void)
 
     alloc_lcd_virtual_mem();
 
+#if defined(POWKIDDY_X39)
+    myvideo.sar_fd = -1;
+#else
     myvideo.sar_fd = open("/dev/sar", O_RDWR);
     trace("sar handle=%d\n", myvideo.sar_fd);
+#endif
 #endif
 
     return 0;
@@ -3965,6 +4012,14 @@ static int quit_lcd(void)
         myvideo.fb.virt_addr = NULL;
     }
 
+#if defined(POWKIDDY_X39)
+    if (myvideo.fb.phy_addr) {
+        MI_SYS_MMA_Free(myvideo.fb.phy_addr);
+        myvideo.fb.phy_addr = 0;
+    }
+    x39_fb_quit();
+#endif
+
     if (myvideo.tmp.virt_addr) {
         MI_SYS_Munmap(myvideo.tmp.virt_addr, SCREEN_BUF_SIZE);
         MI_SYS_MMA_Free(myvideo.tmp.phy_addr);
@@ -3985,14 +4040,14 @@ static int quit_lcd(void)
     MI_GFX_Close();
     MI_SYS_Exit();
 
-    if (myvideo.fb.fd) {
+    if (myvideo.fb.fd > 0) {
         myvideo.fb.var_info.yoffset = 0;
         ioctl(myvideo.fb.fd, FBIOPUT_VSCREENINFO, &myvideo.fb.var_info);
         close(myvideo.fb.fd);
         myvideo.fb.fd = -1;
     }
 
-    if (myvideo.sar_fd) {
+    if (myvideo.sar_fd > 0) {
         close(myvideo.sar_fd);
         myvideo.sar_fd = -1;
     }
@@ -5353,7 +5408,11 @@ static int flip_lcd(void)
 #endif
 
 #if defined(MIYOO_MINI)
+#if defined(POWKIDDY_X39)
+    x39_fb_present((uint8_t *)myvideo.fb.virt_addr + (SCREEN_W * myvideo.fb.var_info.yoffset * 4));
+#else
     ioctl(myvideo.fb.fd, FBIOPAN_DISPLAY, &myvideo.fb.var_info);
+#endif
     myvideo.fb.var_info.yoffset ^= SCREEN_H;
 #endif
 

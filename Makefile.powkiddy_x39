@@ -1,0 +1,128 @@
+# Powkiddy X39 / X39 Pro (Actions ATM7051, Cortex-A9, framebuffer only)
+#
+#   cd project/nds-x39 && ./build-deps.sh      (once: png, freetype, json-c, SDL2_image/ttf ...)
+#   cd project/nds && make -f Makefile.powkiddy_x39
+#
+# Uses the SuperX CFW toolchain (../../sysroot) and the libraries built in
+# ../nds-x39/deps. The result is drastic/ (copy it to the SD card).
+
+export MOD=powkiddy_x39
+
+TOP     := $(abspath ..)
+SYSROOT := $(abspath $(TOP)/../sysroot)
+DEPS    := $(TOP)/nds-x39/deps
+
+export CROSS  := $(SYSROOT)/bin/arm-linux-gnueabihf-
+export CC     := $(CROSS)gcc --sysroot=$(SYSROOT)
+export CXX    := $(CROSS)g++ --sysroot=$(SYSROOT)
+export AR     := $(CROSS)ar
+export AS     := $(CROSS)as
+export LD     := $(CROSS)ld
+export RANLIB := $(CROSS)ranlib
+export STRIP  := $(CROSS)strip
+export HOST   := arm-linux-gnueabihf
+
+ARCH_FLAGS = -mcpu=cortex-a9 -mtune=cortex-a9 -mfpu=neon -mfloat-abi=hard -marm
+
+X39_CFLAGS  = -O3 -ffast-math $(ARCH_FLAGS)
+X39_CFLAGS += -DMIYOO_MINI -DPOWKIDDY_X39
+# Only SDL_image.h / SDL_ttf.h from deps: the full deps/include/SDL2 would
+# shadow the NDS SDL_config.h (and drop the NDS video driver).
+X39_CFLAGS += -I$(DEPS)/include -I$(DEPS)/include/sdl2-extra
+X39_CFLAGS += -DREL_VER=0x$(shell git rev-parse HEAD | cut -c 1-8)
+
+X39_LDFLAGS  = -L$(DEPS)/lib -Wl,-rpath-link,$(DEPS)/lib
+X39_LDFLAGS += -ljson-c
+
+export MORE_CFLAGS  = $(X39_CFLAGS)
+export MORE_LDFLAGS = $(X39_LDFLAGS)
+
+PKG_ENV = PKG_CONFIG_LIBDIR=$(DEPS)/lib/pkgconfig PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR=
+
+SDL2_CFG += --host=$(HOST)
+SDL2_CFG += --enable-video
+SDL2_CFG += --disable-video-x11
+SDL2_CFG += --disable-video-dummy
+SDL2_CFG += --disable-video-wayland
+SDL2_CFG += --disable-video-kmsdrm
+SDL2_CFG += --disable-video-vulkan
+SDL2_CFG += --disable-video-opengl
+SDL2_CFG += --disable-video-opengles
+SDL2_CFG += --disable-video-opengles1
+SDL2_CFG += --disable-video-opengles2
+SDL2_CFG += --disable-hidapi-joystick
+SDL2_CFG += --disable-hidapi
+SDL2_CFG += --disable-libudev
+SDL2_CFG += --disable-dbus
+SDL2_CFG += --disable-ime
+SDL2_CFG += --disable-pulseaudio
+SDL2_CFG += --disable-jack
+SDL2_CFG += --disable-sndio
+SDL2_CFG += --disable-pipewire
+SDL2_CFG += --disable-esd
+SDL2_CFG += --disable-arts
+SDL2_CFG += --disable-nas
+SDL2_CFG += --disable-alsa-shared
+SDL2_CFG += --enable-alsa
+
+OUT = drastic
+
+.PHONY: all
+all: cfg
+	$(MAKE) -C common MOD=$(MOD)
+	cp common/libcommon.so $(OUT)/lib/
+	$(MAKE) -C detour MOD=$(MOD)
+	cp detour/libdtr.so $(OUT)/lib/
+	$(MAKE) -C sdl2 -j$(shell nproc)
+	cp sdl2/build/.libs/libSDL2-2.0.so.0 $(OUT)/lib/
+	$(MAKE) -f Makefile.powkiddy_x39 libs
+	$(MAKE) -f Makefile.powkiddy_x39 dsfast
+
+# libdsfast (from cacuracaptors/drastic-onion, GPLv3, X39 build): frame limiter,
+# video thread wake-up, sound writer thread, NEON 3D. LD_PRELOADed by launch.sh.
+# dsfast/libdsfast.so keeps the symbols for dsfast/samples_report.py.
+.PHONY: dsfast
+dsfast:
+	$(CROSS)gcc --sysroot=$(SYSROOT) -DDSFAST_X39 -marm -mfloat-abi=hard -mcpu=cortex-a9 -mfpu=neon \
+		-ffreestanding -O2 -fPIC -shared -nostdlib \
+		-o dsfast/libdsfast.so dsfast/dsfast.c dsfast/dsfast_neon.S -lgcc
+	$(STRIP) --strip-unneeded -o $(OUT)/lib/libdsfast.so dsfast/libdsfast.so
+
+.PHONY: cfg
+cfg:
+	mkdir -p $(OUT)/lib $(DEPS)/include/sdl2-extra
+	cp $(DEPS)/include/SDL2/SDL_image.h $(DEPS)/include/SDL2/SDL_ttf.h $(DEPS)/include/sdl2-extra/
+	cp -a assets/$(MOD)/* $(OUT)/
+ifeq ($(wildcard sdl2/Makefile),)
+	cd sdl2 && ./autogen.sh && \
+		$(PKG_ENV) MOD=$(MOD) \
+		CFLAGS="$(X39_CFLAGS) -I$(DEPS)/include" \
+		CPPFLAGS="-I$(DEPS)/include" \
+		LDFLAGS="$(X39_LDFLAGS)" \
+		./configure $(SDL2_CFG) --with-alsa-prefix=$(DEPS)/lib --with-alsa-inc-prefix=$(DEPS)/include
+endif
+
+# runtime libraries not provided by the CFW root filesystem
+.PHONY: libs
+libs:
+	cp -L $(DEPS)/lib/libSDL2_image-2.0.so.0 $(OUT)/lib/
+	cp -L $(DEPS)/lib/libSDL2_ttf-2.0.so.0 $(OUT)/lib/
+	cp -L $(DEPS)/lib/libjson-c.so.5 $(OUT)/lib/
+	cp -L $(DEPS)/lib/libpng16.so.16 $(OUT)/lib/
+	cp -L $(DEPS)/lib/libfreetype.so.6 $(OUT)/lib/
+	cp -L $(DEPS)/lib/libz.so.1 $(OUT)/lib/
+	cp -L $(DEPS)/lib/libasound.so.2 $(OUT)/lib/
+	$(STRIP) --strip-unneeded $(OUT)/lib/*.so*
+
+.PHONY: rel
+rel:
+	rm -f drastic_$(MOD).zip
+	zip -r drastic_$(MOD).zip $(OUT)
+
+.PHONY: clean
+clean:
+	cd sdl2 && $(MAKE) distclean > /dev/null 2>&1 || true
+	$(MAKE) -C detour clean
+	$(MAKE) -C common clean
+	rm -rf sdl2/Makefile sdl2/configure
+	rm -rf $(OUT)/lib dsfast/libdsfast.so

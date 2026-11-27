@@ -56,7 +56,27 @@
 #define DEV_KEY_CODE_VOL_DOWN   114
 #endif
 
-#if defined(MIYOO_MINI)
+#if defined(POWKIDDY_X39)
+#include "nds_x39.h"
+#define DEV_KEY_CODE_UP         x39_keymap[X39_KEY_UP]
+#define DEV_KEY_CODE_DOWN       x39_keymap[X39_KEY_DOWN]
+#define DEV_KEY_CODE_LEFT       x39_keymap[X39_KEY_LEFT]
+#define DEV_KEY_CODE_RIGHT      x39_keymap[X39_KEY_RIGHT]
+#define DEV_KEY_CODE_A          x39_keymap[X39_KEY_A]
+#define DEV_KEY_CODE_B          x39_keymap[X39_KEY_B]
+#define DEV_KEY_CODE_X          x39_keymap[X39_KEY_X]
+#define DEV_KEY_CODE_Y          x39_keymap[X39_KEY_Y]
+#define DEV_KEY_CODE_L1         x39_keymap[X39_KEY_L1]
+#define DEV_KEY_CODE_R1         x39_keymap[X39_KEY_R1]
+#define DEV_KEY_CODE_L2         x39_keymap[X39_KEY_L2]
+#define DEV_KEY_CODE_R2         x39_keymap[X39_KEY_R2]
+#define DEV_KEY_CODE_START      x39_keymap[X39_KEY_START]
+#define DEV_KEY_CODE_SELECT     x39_keymap[X39_KEY_SELECT]
+#define DEV_KEY_CODE_MENU       x39_keymap[X39_KEY_MENU]
+#define DEV_KEY_CODE_POWER      x39_keymap[X39_KEY_POWER]
+#define DEV_KEY_CODE_VOL_UP     x39_keymap[X39_KEY_VOL_UP]
+#define DEV_KEY_CODE_VOL_DOWN   x39_keymap[X39_KEY_VOL_DOWN]
+#elif defined(MIYOO_MINI)
 #define DEV_KEY_CODE_UP         103
 #define DEV_KEY_CODE_DOWN       108
 #define DEV_KEY_CODE_LEFT       105

@@ -2414,8 +2414,10 @@ CheckNDSVideo()
         EXTRA_CFLAGS="$EXTRA_CFLAGS -I../inc/sdl2"
         EXTRA_CFLAGS="$EXTRA_CFLAGS -I/opt/mini/arm-buildroot-linux-gnueabihf/sysroot/usr/include/SDL2"
 
+        if test x$MOD != xpowkiddy_x39; then
         EXTRA_LDFLAGS="$EXTRA_LDFLAGS -lEGL"
         EXTRA_LDFLAGS="$EXTRA_LDFLAGS -lGLESv2"
+        fi
         EXTRA_LDFLAGS="$EXTRA_LDFLAGS -lSDL2_image"
         EXTRA_LDFLAGS="$EXTRA_LDFLAGS -lSDL2_ttf"
         EXTRA_LDFLAGS="$EXTRA_LDFLAGS -lrt"
@@ -2427,6 +2429,14 @@ CheckNDSVideo()
 
         have_video=yes
         SUMMARY_video="${SUMMARY_video} nds_video"
+    fi
+
+    if test x$MOD = xpowkiddy_x39; then
+        dnl Powkiddy X39 / X39 Pro: Miyoo Mini code path, MI_GFX emulated in
+        dnl software on top of the plain Linux framebuffer (nds_x39.c)
+        EXTRA_CFLAGS="$EXTRA_CFLAGS -DMIYOO_MINI -DPOWKIDDY_X39"
+        EXTRA_CFLAGS="$EXTRA_CFLAGS -I../inc/mini"
+        EXTRA_CFLAGS="$EXTRA_CFLAGS -I$srcdir/src/video/khronos"
     fi
 
     if test x$MOD = xmiyoo_mini; then
@@ -3797,6 +3807,7 @@ case "$host" in
 
         case "$MOD" in
             *ut*)               CheckNDSVideo ;;
+            *powkiddy_x39*)     CheckNDSVideo ;;
             *miyoo_mini*)       CheckNDSVideo ;;
             *miyoo_flip*)       CheckNDSVideo ;;
             *trimui_smart*)     CheckNDSVideo ;;

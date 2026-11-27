@@ -50,6 +50,10 @@
 #include "mi_gfx.h"
 #endif
 
+#if defined(POWKIDDY_X39)
+#include "nds_x39.h"
+#endif
+
 #if defined(TRIMUI_SMART)
 #include "smart.h"
 #endif

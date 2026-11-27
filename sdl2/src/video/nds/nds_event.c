@@ -1654,7 +1654,10 @@ int input_handler(void *data)
 
     trace("call %s()\n", __func__);
 
-#if !defined(UT)
+#if defined(POWKIDDY_X39)
+    x39_input_open();
+    myevent.fd = 0;
+#elif !defined(UT)
     myevent.fd = open(INPUT_DEV, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (myevent.fd < 0) {
         error("failed to open \"%s\"\n", INPUT_DEV);
@@ -1685,13 +1688,18 @@ int input_handler(void *data)
 #endif
 
     while (myevent.thread.running) {
+#if defined(POWKIDDY_X39)
+        myconfig.hotkey = x39_hotkey ? HOTKEY_BIND_SELECT : HOTKEY_BIND_MENU;
+#endif
         update_latest_keypad_value();
 
         SDL_SemWait(myevent.sem);
 
         memset(&ev, 0, sizeof(ev));
 
-#if defined(MIYOO_FLIP) || defined(UT)
+#if defined(POWKIDDY_X39)
+        rk = x39_get_key_code(&ev);
+#elif defined(MIYOO_FLIP) || defined(UT)
         rk = get_flip_key_code(&ev);
 #elif defined(TRIMUI_BRICK) || defined(UT)
         rk = get_brick_key_code(&ev);
@@ -1702,6 +1710,41 @@ int input_handler(void *data)
         if (rk > 0) {
             trace("code=%d, value=%d\n", ev.code, ev.value);
             update_key_bit(ev.code, ev.value);
+#if defined(POWKIDDY_X39)
+            // a short press of MENU alone (no other key while it is held)
+            // opens the DraStic menu: the X39 keypad cannot always report
+            // MENU together with another key
+            {
+                static int menu_alone = 0;
+
+                if ((int)ev.code == (int)myevent.keypad.menu) {
+                    if (ev.value == 1) {
+                        menu_alone = 1;
+                    }
+                    else if ((ev.value == 0) && menu_alone) {
+                        menu_alone = 0;
+                        if ((myvideo.menu.sdl2.enable == 0) &&
+                            (myvideo.menu.drastic.enable == 0))
+                        {
+                            set_key_bit(KEY_BIT_DRASTIC, 1);
+                            if (x39_debug_keys()) {
+                                fprintf(stderr, "[x39] MENU alone -> DraStic menu\n");
+                            }
+                        }
+                    }
+                }
+                else if (ev.value == 1) {
+                    menu_alone = 0;
+                }
+            }
+
+            if (x39_debug_keys()) {
+                fprintf(stderr, "[x39] code=%d value=%d -> bits=0x%05x hotkey=%s menu=%d/%d\n",
+                    ev.code, ev.value, myevent.keypad.cur_bits,
+                    (myconfig.hotkey == HOTKEY_BIND_SELECT) ? "SELECT" : "MENU",
+                    myvideo.menu.sdl2.enable, myvideo.menu.drastic.enable);
+            }
+#endif
         }
 
 #if defined(MIYOO_FLIP)
@@ -1753,6 +1796,9 @@ void init_event(void)
     myevent.touch.x = myevent.touch.max_x >> 1;
     myevent.touch.y = myevent.touch.max_y >> 1;
 
+#if defined(POWKIDDY_X39)
+    x39_load_keymap();
+#endif
     myevent.keypad.up = DEV_KEY_CODE_UP;
     myevent.keypad.down = DEV_KEY_CODE_DOWN;
     myevent.keypad.left = DEV_KEY_CODE_LEFT;
@@ -1986,6 +2032,12 @@ static int send_key_event(int raw_event)
         if ((myconfig.hotkey == HOTKEY_BIND_MENU) && (cc == KEY_BIT_MENU)) {
             continue;
         }
+#if defined(POWKIDDY_X39)
+        // MENU only opens the DraStic menu (short press), never sent as is
+        if (cc == KEY_BIT_MENU) {
+            continue;
+        }
+#endif
 #endif
 
 #if defined(TRIMUI_SMART)
@@ -1997,10 +2049,26 @@ static int send_key_event(int raw_event)
         if (changed & bit) {
             if (raw_event) {
                 trace("input bit=0x%x, pressed=%d\n", cc, pressed);
+#if defined(POWKIDDY_X39)
+                if (x39_debug_keys()) {
+                    fprintf(stderr, "[x39] key bit %d %s (raw path)\n", cc, pressed ? "down" : "up");
+                }
+#endif
                 update_raw_input_statue(cc, pressed);
             }
             else {
                 trace("send code[%d]=0x%04x, pressed=%d\n", cc, nds_key_code[cc], pressed);
+
+#if defined(POWKIDDY_X39)
+                // the DraStic menu key must not depend on the keyboard
+                // mapping of drastic.cfg: also set it in the raw input
+                if (cc == KEY_BIT_DRASTIC) {
+                    update_raw_input_statue(cc, pressed);
+                }
+                if (x39_debug_keys()) {
+                    fprintf(stderr, "[x39] key bit %d %s (sdl path)\n", cc, pressed ? "down" : "up");
+                }
+#endif
 
 #if !defined(UT)
                 SDL_SendKeyboardKey(

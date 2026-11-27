@@ -36,3 +36,8 @@ drastic/overlayfs.img
 
 box86/build
 parser/parser
+
+# powkiddy_x39 build outputs
+drastic/alsa.conf
+drastic/x39_keys.cfg
+dsfast/libdsfast.so
