@@ -700,7 +700,7 @@ static int detect_device_rotation(int w, int h)
     return 0;
 }
 
-static const uint32_t de_coef[3][8] = {
+static const uint32_t de_coef[6][8] = {
     // 0: nearest
     { 0x00400000, 0x00400000, 0x00400000, 0x00400000,
       0x00400000, 0x00400000, 0x00400000, 0x00400000 },
@@ -710,6 +710,15 @@ static const uint32_t de_coef[3][8] = {
     // 2: sharp bilinear
     { 0x00400000, 0x023C0200, 0x04380400, 0x06340600,
       0x08300800, 0x06340600, 0x04380400, 0x023C0200 },
+    // 3: bicubic
+    { 0x00400000, 0x04380400, 0x08300800, 0x0C280C00,
+      0x10201000, 0x0C280C00, 0x08300800, 0x04380400 },
+    // 4: Catmull-Rom
+    { 0x00400000, 0x02380600, 0x04320A00, 0x062A0E02,
+      0x08181808, 0x0E2A0602, 0x0A320400, 0x06380200 },
+    // 5: Lanczos
+    { 0x00400000, 0x013E0100, 0x023C0200, 0x033A0300,
+      0x04380400, 0x033A0300, 0x023C0200, 0x013E0100 },
 };
 
 static void de_apply(void)
@@ -864,7 +873,7 @@ static int de_setup(void)
 
     scale_int = ((myde.ow % myde.iw) == 0) && ((myde.oh % myde.ih) == 0);
     myde.filter = env_int("X39_DE_FILTER", scale_int ? 0 : 2);
-    if ((myde.filter < 0) || (myde.filter > 2)) {
+    if ((myde.filter < 0) || (myde.filter > 5)) {
         myde.filter = 0;
     }
 

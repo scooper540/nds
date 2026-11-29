@@ -11,7 +11,8 @@
 #   X39_STICK_DPAD=1          use the analog stick as d-pad
 #   X39_DE=0                  do not use the display engine hardware scaler
 #                             (default: DE scales the image to the panel)
-#   X39_DE_FILTER=0|1|2       DE filter: 0 nearest, 1 bilinear, 2 sharp bilinear
+#   X39_DE_FILTER=0..5        DE filter: 0 nearest, 1 bilinear, 2 sharp bilinear,
+#                             3 bicubic, 4 catmull-rom, 5 lanczos
 #                             (default: nearest for integer scale, else 2)
 #   X39_INTEGER=1             DE: integer scaling only
 #   X39_PRESENT=1|2           force present mode: 1 direct to fb, 2 through a buffer (default: auto)
