@@ -1,6 +1,12 @@
 #!/bin/sh
 # DraStic (steward-fu NDS layer) for Powkiddy X39 / X39 Pro - framebuffer build
 #
+# SimplerMenu settings (mapped to the X39_* options below; an X39_* already exported wins):
+#   SIMPLERMENU_SCALING=fullscreen|core|integer|fullheight
+#       fullscreen -> X39_STRETCH=1, integer -> X39_INTEGER=1, core/fullheight -> 4:3 fit (default)
+#   SIMPLERMENU_FILTER=nearest|bilinear|sharp_bilinear|bicubic|catmull|lanczos|software_nearest
+#       -> X39_DE_FILTER 0..5; software_nearest -> X39_DE=0 (CPU nearest scaler)
+#
 # Optional environment overrides (export before calling or edit here):
 #   X39_ROTATE=0|90|180|270   force the screen rotation (default: from
 #                             SDL_VIDEO_FBCON_ROTATION / panel geometry)
@@ -27,28 +33,43 @@
 
 MYDIR=$(cd "$(dirname "$0")" && pwd)
 
+export X39_DEBUG_KEYS=0
+export X39_PROFILE=0
+export DSFAST=0
+export DSFAST_ALSA_PERIOD=0
+export DSFAST_ALSA_BUFFER=0
+export DSFAST_SAMPLE=0
+
+
+# --- SimplerMenu scaling / filter ---
+case "$SIMPLERMENU_SCALING" in
+    fullscreen) : "${X39_STRETCH:=1}" ;;
+    integer)    : "${X39_INTEGER:=1}" ;;
+    core|fullheight|"") ;;            # 4:3 fit = full height on the panel (default)
+esac
+
+case "$SIMPLERMENU_FILTER" in
+    software_nearest)
+        : "${X39_DE:=0}"
+        # software scaler: 1:1 by default, so upscale unless integer was asked
+        [ "$SIMPLERMENU_SCALING" != "integer" ] && : "${X39_UPSCALE:=1}"
+        ;;
+    nearest)        : "${X39_DE_FILTER:=0}" ;;
+    bilinear)       : "${X39_DE_FILTER:=1}" ;;
+    sharp_bilinear) : "${X39_DE_FILTER:=2}" ;;
+    bicubic)        : "${X39_DE_FILTER:=3}" ;;
+    catmull)        : "${X39_DE_FILTER:=4}" ;;
+    lanczos)        : "${X39_DE_FILTER:=5}" ;;
+esac
+
+for v in X39_STRETCH X39_INTEGER X39_UPSCALE X39_DE X39_DE_FILTER; do
+    eval "[ -n \"\$$v\" ] && export $v"
+done
+
 export HOME="$MYDIR"
 export SDL_VIDEODRIVER=NDS
 export NDS_DEBUG_LEVEL=ERROR
 export LD_LIBRARY_PATH="$MYDIR/lib:$LD_LIBRARY_PATH"
-# sound: plug to the 32-bit codec (the CFW's file, else the copy shipped here)
-if [ -f /mnt/card/cfw/alsa.conf ]; then
-    export ALSA_CONFIG_PATH=/mnt/card/cfw/alsa.conf
-else
-    export ALSA_CONFIG_PATH="$MYDIR/alsa.conf"
-fi
-
-CPU=/sys/devices/system/cpu
-OLD_MAX0=$(cat $CPU/cpu0/cpufreq/scaling_max_freq 2>/dev/null)
-OLD_MAX1=$(cat $CPU/cpu1/cpufreq/scaling_max_freq 2>/dev/null)
-MAXF=$(cat $CPU/cpu0/cpufreq/cpuinfo_max_freq 2>/dev/null)
-
-# both cores at full speed while playing
-echo 1 > $CPU/cpu1/online 2>/dev/null
-for c in 0 1; do
-    echo performance > $CPU/cpu$c/cpufreq/scaling_governor 2>/dev/null
-    [ -n "$MAXF" ] && echo $MAXF > $CPU/cpu$c/cpufreq/scaling_max_freq 2>/dev/null
-done
 
 cd "$MYDIR"
 DSFAST_LIB="$MYDIR/lib/libdsfast.so"
@@ -60,10 +81,6 @@ else
     nice -n -20 ./drastic "$1" > "$MYDIR/debug_drastic.log" 2>&1
 fi
 sync
-
-[ -n "$OLD_MAX0" ] && echo $OLD_MAX0 > $CPU/cpu0/cpufreq/scaling_max_freq 2>/dev/null
-[ -n "$OLD_MAX1" ] && echo $OLD_MAX1 > $CPU/cpu1/cpufreq/scaling_max_freq 2>/dev/null
-
 # reset fb like the other CFW launchers
 echo "0,1" > /sys/class/graphics/fb0/pan
 echo "0,0" > /sys/class/graphics/fb0/pan
